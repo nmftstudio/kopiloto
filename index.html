@@ -57,7 +57,9 @@ progress[hidden]{display:none}
 <script type="module">
 // ===== Configuración (cambiá los modelos acá) =====
 const TJS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/+esm";
-const STT_MODEL = "onnx-community/whisper-base";          // reconocimiento de voz (multilingüe)
+const Q = new URLSearchParams(location.search);              // ?gpu=1 fuerza WebGPU, ?gpu=0 lo apaga
+const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const STT_MODEL = "onnx-community/whisper-" + (MOBILE ? "tiny" : "base"); // reconocimiento de voz (multilingüe)
 const LLM_MODEL = "onnx-community/Qwen2.5-0.5B-Instruct"; // modelo de lenguaje chico
 const SYSTEM = "Sos Copiloto, un acompañante de ruta que charla con alguien que está manejando. Hablás en español rioplatense, con voseo, en tono cálido y relajado. Respondé SIEMPRE en una o dos oraciones cortas, sin listas, sin emojis, sin markdown. Podés charlar, contar datos curiosos, jugar a adivinanzas, ayudar a mantener la atención o repasar ideas. Nunca le pidas que mire la pantalla ni que toque el celular. Si no sabés algo, decilo sin inventar.";
 const JUNK = /^(gracias( por ver( el video)?)?\.?|subt[ií]tulos.*|suscr[ií]bete.*|\.+|amara\.org.*)$/i;
@@ -91,7 +93,7 @@ function say(text) {
 // ===== Carga de modelos =====
 async function load() {
   setState("loading", "Descargando modelos (solo la primera vez, ~0,5 GB)…"); prog.hidden = false;
-  const files = {};
+  let files = {};
   const progress_callback = e => {
     if (e.status !== "progress" || !e.total) return;
     files[e.file] = [e.loaded, e.total];
@@ -101,14 +103,19 @@ async function load() {
   const T = await import(TJS);
   TextStreamer = T.TextStreamer;
   T.env.allowLocalModels = false;
-  const gpu = !!navigator.gpu;
+  // WebGPU solo en escritorio (o con ?gpu=1): en celulares suele tirar abajo la pestaña
+  const gpu = !!navigator.gpu && (Q.get("gpu") === "1" || (!MOBILE && Q.get("gpu") !== "0"));
+  const stage = s => { sessionStorage.setItem("stage", s); statusEl.textContent = s; prog.value = 0; files = {}; };
   const build = async dev => {
     const g = dev === "webgpu";
+    stage("Cargando el oído (Whisper, " + dev + ")…");
     stt = await T.pipeline("automatic-speech-recognition", STT_MODEL, { device: dev, dtype: g ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8", progress_callback });
-    llm = await T.pipeline("text-generation", LLM_MODEL, { device: dev, dtype: g ? "q4" : "q8", progress_callback });
+    stage("Cargando el cerebro (Qwen, " + dev + ")…");
+    llm = await T.pipeline("text-generation", LLM_MODEL, { device: dev, dtype: "q4", progress_callback });
   };
   try { await build(gpu ? "webgpu" : "wasm"); }
   catch (e) { if (!gpu) throw e; console.warn("WebGPU falló, uso WASM", e); await build("wasm"); }
+  sessionStorage.setItem("stage", "done");
   prog.hidden = true; ready = true;
 }
 
@@ -169,10 +176,15 @@ async function respond(audio) {
   if (state !== "idle") listen();
 }
 
+// ===== Diagnóstico =====
+const lastStage = sessionStorage.getItem("stage");
+if (lastStage && lastStage !== "done") statusEl.textContent = "La pestaña se cerró durante: «" + lastStage + "». Tocá para reintentar (si sigue, abrí con ?gpu=0).";
+addEventListener("unhandledrejection", e => { statusEl.textContent = "Error: " + (e.reason?.message || e.reason); });
+
 // ===== Interfaz =====
 orb.onclick = async () => {
   if (state === "idle") {
-    try { await load(); await startMic(); listen(); }
+    try { await startMic(); await load(); listen(); }
     catch (e) { console.error(e); setState("idle", "No pude arrancar: " + e.message); orb.textContent = "Reintentar"; prog.hidden = true; }
     return;
   }
