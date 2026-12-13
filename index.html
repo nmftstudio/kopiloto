@@ -60,7 +60,7 @@ const TJS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/+esm";
 const Q = new URLSearchParams(location.search);              // ?gpu=1 fuerza WebGPU, ?gpu=0 lo apaga
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const STT_MODEL = "onnx-community/whisper-" + (MOBILE ? "tiny" : "base"); // reconocimiento de voz (multilingüe)
-const LLM_MODEL = Q.get("llm") || (MOBILE ? "onnx-community/SmolLM2-360M-Instruct" : "onnx-community/Qwen2.5-0.5B-Instruct"); // ?llm=usuario/modelo para probar otro
+const LLM_MODEL = Q.get("llm") || (MOBILE ? "HuggingFaceTB/SmolLM2-360M-Instruct" : "onnx-community/Qwen2.5-0.5B-Instruct"); // ?llm=usuario/modelo para probar otro
 const SYSTEM = "Sos Copiloto, un acompañante de ruta que charla con alguien que está manejando. Hablás en español rioplatense, con voseo, en tono cálido y relajado. Respondé SIEMPRE en una o dos oraciones cortas, sin listas, sin emojis, sin markdown. Podés charlar, contar datos curiosos, jugar a adivinanzas, ayudar a mantener la atención o repasar ideas. Nunca le pidas que mire la pantalla ni que toque el celular. Si no sabés algo, decilo sin inventar.";
 const JUNK = /^(gracias( por ver( el video)?)?\.?|subt[ií]tulos.*|suscr[ií]bete.*|\.+|amara\.org.*)$/i;
 
